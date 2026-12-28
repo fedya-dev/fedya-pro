@@ -1,6 +1,6 @@
 # Binaries
-fedya-pro
-fedya
+/fedya-pro
+/fedya
 *.exe
 *.exe~
 *.dll

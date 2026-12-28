@@ -1,6 +1,6 @@
 [Unit]
 Description=Fedya Pro File Server
-Documentation=https://github.com/urocibg/fedya-pro
+Documentation=https://github.com/fedya-dev/fedya-pro
 After=network-online.target
 Wants=network-online.target
 
@@ -8,18 +8,8 @@ Wants=network-online.target
 Type=simple
 User=fedya
 Group=fedya
-
-# Configuration via EnvironmentFile or Environment=
-# EnvironmentFile=-/etc/fedya-pro.env
-Environment=FILE_DIR=/var/www/files
-Environment=PORT=8080
-Environment=SERVER_NAME=Fedya's File Server
-Environment=LANG=bg
-Environment=AUTH_USER=admin
-# AUTH_PASS must be set! Prefer EnvironmentFile with 600 permissions
-# Environment=AUTH_PASS=change-me
-Environment=MAX_UPLOAD_MB=500
-
+# Настройки и парола (права 600, собственик root)
+EnvironmentFile=/etc/fedya-pro.env
 ExecStart=/usr/local/bin/fedya-pro
 WorkingDirectory=/var/www/files
 Restart=always
@@ -32,6 +22,7 @@ ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=/var/www/files /var/lib/fedya /var/log/fedya
 PrivateTmp=true
+PrivateDevices=true
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true

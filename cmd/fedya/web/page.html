@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Name}}</title>
+<link rel="stylesheet" href="/-/static/style.css">
+<script src="/-/static/app.js" defer></script>
+</head>
+<body data-back="{{.Back}}" data-error="{{.T.error}}" data-valid="{{.T.valid}}" data-confirm="{{.T.confirm}}" data-newname="{{.T.newname}}" data-open="{{.T.open}}">
+<main class="box">
+  <header><h1><a href="/">{{.Name}}</a></h1></header>
+  <div class="bar"><div>📂 <b>/{{.Path}}</b></div><span>{{if not .Search}}{{.T.files}}: {{.Files}} · {{.T.dirs}}: {{.Dirs}} · {{.T.images}}: {{.Images}}{{end}}</span></div>
+
+  <form class="bar search" action="/-/search" method="get">
+    <input type="hidden" name="dir" value="{{.Path}}">
+    <input type="search" name="q" value="{{.Query}}" placeholder="{{.T.searchph}}" required maxlength="100">
+    <label><input type="checkbox" name="content" value="1"{{if .Content}} checked{{end}}> {{.T.content}}</label>
+    <button>🔍 {{.T.search}}</button>
+  </form>
+
+  {{if .Search}}
+  <div class="bar"><a href="{{if .Path}}/{{.Path}}/{{else}}/{{end}}">⬅ {{.T.back}}</a><b>{{.T.results}} „{{.Query}}“: {{len .Items}}</b>
+    {{if .Truncated}}<span>{{.T.truncated}}</span>{{end}}</div>
+  {{else}}
+  <div class="bar">
+    <form id="upform" method="post" action="{{.Back}}" enctype="multipart/form-data">
+      <input type="file" name="f" id="fileinput" multiple required>
+      <button>📤 {{.T.upload}}</button> <small>{{.T.drop}}</small>
+    </form>
+    <form method="post" action="/-/mkdir">
+      <input type="hidden" name="dir" value="{{.Path}}"><input type="hidden" name="back" value="{{.Back}}">
+      <input type="text" name="name" placeholder="{{.T.newdir}}" required>
+      <button>📁 {{.T.create}}</button>
+    </form>
+    <a class="btn green" href="{{.Zip}}">📦 ZIP</a>
+  </div>
+  {{end}}
+
+  <table>
+    <thead><tr><th>{{.T.name}}</th><th class="opt">{{.T.size}}</th><th class="opt">{{.T.date}}</th><th>{{.T.actions}}</th></tr></thead>
+    <tbody>
+    {{if and .Up (not .Search)}}<tr><td colspan="4"><a href="{{.Up}}">⬅ {{.T.back}}</a></td></tr>{{end}}
+    {{range .Items}}
+    <tr data-rel="{{.Rel}}" data-name="{{.Name}}" data-url="{{.URL}}" data-kind="{{.Kind}}">
+      <td><div class="name">
+        {{if .Thumb}}<img src="{{.Thumb}}" alt="" loading="lazy" data-act="preview">
+        {{else}}<span class="icon">{{if .Dir}}📁{{else if eq .Kind "pdf"}}📕{{else if eq .Kind "audio"}}🎵{{else if eq .Kind "video"}}🎬{{else}}📄{{end}}</span>{{end}}
+        <div><a href="{{.URL}}">{{.Name}}</a>{{if .Where}}<small>{{.Where}}</small>{{end}}</div>
+      </div></td>
+      <td class="opt">{{.Size}}</td>
+      <td class="opt">{{.Date}}</td>
+      <td class="actions">
+        {{if not .Dir}}
+          {{if ne .Kind "other"}}<button type="button" data-act="preview" title="{{$.T.preview}}">👁</button>{{end}}
+          <a class="btn" href="{{.URL}}?dl=1" title="{{$.T.download}}">⬇</a>
+          <button type="button" data-act="link" title="{{$.T.link}}">🔗</button>
+        {{end}}
+        <button type="button" data-act="rename" title="{{$.T.rename}}">✏️</button>
+        <button type="button" data-act="delete" class="red" title="{{$.T.delete}}">🗑</button>
+      </td>
+    </tr>
+    {{else}}<tr><td colspan="4">{{.T.none}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  <footer>Fedya Pro v5.1</footer>
+</main>
+
+<dialog id="preview">
+  <form method="dialog"><b id="ptitle"></b><a id="popen" target="_blank" rel="noopener">{{.T.open}}</a><button>✕ {{.T.close}}</button></form>
+  <div id="pbody"></div>
+</dialog>
+
+<dialog id="linkdlg">
+  <form method="dialog"><b>{{.T.link}}</b><button>✕ {{.T.close}}</button></form>
+  <div class="row">
+    <button type="button" data-exp="1h">{{.T.h1}}</button><button type="button" data-exp="24h">{{.T.h24}}</button>
+    <button type="button" data-exp="7d">{{.T.d7}}</button><button type="button" data-exp="once">{{.T.once}}</button>
+  </div>
+  <p id="linkinfo"></p>
+  <div class="row"><input type="text" id="linkurl" readonly hidden><button type="button" id="linkcopy" hidden>{{.T.copy}}</button></div>
+</dialog>
+</body>
+</html>

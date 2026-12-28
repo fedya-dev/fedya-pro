@@ -1,157 +1,177 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
-# Fedya Pro File Server v5.0 — Production Installer
+# Fedya Pro File Server v5.1 — installer
 # https://github.com/fedya-dev/fedya-pro
 #
 # Usage:
-#   curl -sSL https://raw.githubusercontent.com/fedya-dev/fedya-pro/main/install.sh | sudo bash
-#   or
 #   sudo ./install.sh
+#   curl -fsSL https://raw.githubusercontent.com/fedya-dev/fedya-pro/main/install.sh | sudo bash
 #
 
 set -euo pipefail
 
-RED='\e[1;31m'
-GREEN='\e[1;32m'
-YELLOW='\e[1;33m'
-BLUE='\e[1;34m'
-CYAN='\e[1;36m'
-MAGENTA='\e[1;35m'
-NC='\e[0m'
+REPO_URL="https://github.com/fedya-dev/fedya-pro.git"
+BIN=/usr/local/bin/fedya-pro
+ENV_FILE=/etc/fedya-pro.env
+UNIT=/etc/systemd/system/fedya-pro.service
+TMP=""
 
-clear
+RED=$'\e[1;31m' GREEN=$'\e[1;32m' YELLOW=$'\e[1;33m' CYAN=$'\e[1;36m' NC=$'\e[0m'
 
-echo -e "${CYAN}"
-cat << "EOF"
-  ███████╗███████╗██████╗ ██╗   ██╗ █████╗     ██████╗ ██████╗  ██████╗ 
-  ██╔════╝██╔════╝██╔══██╗╚██╗ ██╔╝██╔══██╗    ██╔══██╗██╔══██╗██╔═══██╗
-  █████╗  █████╗  ██║  ██║ ╚████╔╝ ███████║    ██████╔╝██████╔╝██║   ██║
-  ██╔══╝  ██╔══╝  ██║  ██║  ╚██╔╝  ██╔══██║    ██╔═══╝ ██╔══██╗██║   ██║
-  ██║     ███████╗██████╔╝   ██║   ██║  ██║    ██║     ██║  ██║╚██████╔╝
-  ╚═╝     ╚══════╝╚═════╝    ╚═╝   ╚═╝  ╚═╝    ╚═╝     ╚═╝  ╚═╝ ╚═════╝ 
-EOF
-echo -e "${NC}"
+info() { printf '%s\n' "${CYAN}==>${NC} $*"; }
+warn() { printf '%s\n' "${YELLOW}ВНИМАНИЕ:${NC} $*" >&2; }
+die()  { printf '%s\n' "${RED}ГРЕШКА:${NC} $*" >&2; exit 1; }
 
-echo -e "${MAGENTA}FEDYA PRO FILE SERVER v5.0 — PRODUCTION READY${NC}"
-echo -e "${BLUE}════════════════════════════════════════════════════════════════════════${NC}"
-echo
+cleanup() { if [[ -n "$TMP" ]]; then rm -rf -- "$TMP"; fi; }
+trap cleanup EXIT
 
-if [ "$EUID" -ne 0 ]; then
-    echo -e "${RED}❌ Please run as root (sudo)${NC}"
-    exit 1
-fi
+# ask VAR "въпрос" "стойност по подразбиране"
+# Чете от терминала, за да работи и при "curl ... | sudo bash".
+ask() {
+    local answer
+    read -r -p "$2 [$3]: " answer </dev/tty
+    printf -v "$1" '%s' "${answer:-$3}"
+}
 
-# -------------------- Configuration --------------------
-echo -e "${YELLOW}⚙️  Server configuration:${NC}"
-echo
+# Екраниране за стойност в двойни кавички в EnvironmentFile
+quote() {
+    local s=${1//\\/\\\\}
+    s=${s//\"/\\\"}
+    s=${s//\$/\\\$}
+    s=${s//\`/\\\`}
+    printf '"%s"' "$s"
+}
 
-read -p "$(echo -e "${CYAN}📁 Files directory${NC} [${GREEN}/var/www/files${NC}]: ")" DIR
-DIR=${DIR:-"/var/www/files"}
+[[ $EUID -eq 0 ]] || die "Стартирай с sudo."
+{ : </dev/tty; } 2>/dev/null || die "Няма интерактивен терминал."
 
-read -p "$(echo -e "${CYAN}🌐 Port${NC} [${GREEN}8080${NC}]: ")" PORT
-PORT=${PORT:-"8080"}
+# -------------------- Зависимости и изходен код --------------------
+# Всичко, което може да се провали, е преди промените по системата.
+export PATH="$PATH:/usr/local/go/bin"
 
-read -p "$(echo -e "${CYAN}🏷️  Server name${NC} [${GREEN}Fedya's File Server${NC}]: ")" NAME
-NAME=${NAME:-"Fedya's File Server"}
-
-read -p "$(echo -e "${CYAN}🌍 Language (bg/en)${NC} [${GREEN}bg${NC}]: ")" LANG
-LANG=${LANG:-"bg"}
-
-read -p "$(echo -e "${CYAN}👤 Basic Auth username${NC} [${GREEN}admin${NC}]: ")" AUTH_USER
-AUTH_USER=${AUTH_USER:-"admin"}
-
-read -s -p "$(echo -e "${CYAN}🔑 Basic Auth password${NC} (leave empty to generate): ")" AUTH_PASS
-echo
-if [ -z "$AUTH_PASS" ]; then
-    AUTH_PASS=$(openssl rand -base64 16 | tr -d '=+/' | cut -c1-16)
-    echo -e "${YELLOW}⚠️  Generated password: ${GREEN}${AUTH_PASS}${NC}"
-fi
-
-read -p "$(echo -e "${CYAN}📦 Max upload size (MB)${NC} [${GREEN}500${NC}]: ")" MAX_UPLOAD
-MAX_UPLOAD=${MAX_UPLOAD:-"500"}
-
-read -p "$(echo -e "${CYAN}🔧 Install as systemd service?${NC} [${GREEN}Y${NC}/n]: ")" SVC
-[[ "$SVC" =~ ^[Nn]$ ]] && SERVICE=false || SERVICE=true
-
-# -------------------- Preparation --------------------
-echo -e "\n${YELLOW}📦 Preparing system...${NC}"
-
-if ! id "fedya" &>/dev/null; then
-    useradd --system --home-dir /var/lib/fedya --shell /usr/sbin/nologin fedya
-    echo -e "  Created system user: fedya"
-fi
-
-mkdir -p "$DIR" /var/lib/fedya /var/log/fedya
-chown -R fedya:fedya "$DIR" /var/lib/fedya /var/log/fedya
-chmod 750 "$DIR"
-
-# Install Go if missing
-if ! command -v go &>/dev/null; then
-    echo -e "${YELLOW}📥 Installing Go...${NC}"
+if ! command -v go >/dev/null; then
+    info "Инсталирам Go..."
     apt-get update -qq
     apt-get install -y -qq golang-go
 fi
 
-# -------------------- Build --------------------
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+GO_VER=$(GOTOOLCHAIN=local go env GOVERSION 2>/dev/null || true)
+GO_VER=${GO_VER#go}
+[[ -n "$GO_VER" ]] && printf '1.22\n%s\n' "$GO_VER" | sort -V -C ||
+    die "Нужен е Go 1.22 или по-нов (наличен: ${GO_VER:-неизвестен}). Виж https://go.dev/doc/install"
+
 TMP=$(mktemp -d)
-cd "$TMP"
+SCRIPT_PATH=${BASH_SOURCE[0]:-}
+SRC=""
+if [[ -n "$SCRIPT_PATH" ]]; then
+    SRC=$(cd -- "$(dirname -- "$SCRIPT_PATH")" && pwd)
+fi
 
-echo -e "${YELLOW}🔨 Building server...${NC}"
+if [[ -z "$SRC" || ! -f "$SRC/go.mod" ]]; then
+    command -v git >/dev/null || die "Липсва git: apt-get install git"
+    info "Изтеглям кода от $REPO_URL"
+    GIT_TERMINAL_PROMPT=0 git clone --quiet --depth 1 "$REPO_URL" "$TMP/src" ||
+        die "Клонирането се провали."
+    SRC="$TMP/src"
+fi
 
-# Prefer local source if available (when running from cloned repo)
-if [ -f "$SCRIPT_DIR/cmd/fedya/main.go" ]; then
-    echo -e "${GREEN}✓ Using local source from: $SCRIPT_DIR${NC}"
-    cp -r "$SCRIPT_DIR/cmd" "$SCRIPT_DIR/go.mod" .
+[[ -f "$SRC/cmd/fedya/main.go" ]] ||
+    die "Липсва $SRC/cmd/fedya/main.go. Изходният код не е в хранилището (провери .gitignore)."
+
+info "Компилирам..."
+( cd -- "$SRC" && CGO_ENABLED=0 go build -buildvcs=false -trimpath \
+    -ldflags="-s -w" -o "$TMP/fedya-pro" ./cmd/fedya ) || die "Компилацията се провали."
+
+# -------------------- Настройки --------------------
+ask DIR         "Директория за файлове" /var/www/files
+ask PORT        "Порт" 8080
+ask BIND        "Адрес за слушане (127.0.0.1 зад reverse proxy)" 0.0.0.0
+ask NAME        "Име на сървъра" "Fedya's File Server"
+ask UI_LANG     "Език (bg/en)" bg
+ask AUTH_USER   "Потребител" admin
+read -r -s -p "Парола (празно = генерирана): " AUTH_PASS </dev/tty
+echo
+ask MAX_UPLOAD  "Максимален размер за качване в MB" 500
+ask SVC         "Инсталиране като systemd услуга (y/n)" y
+
+DIR=$(realpath -m -- "$DIR")
+[[ "$DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] ||
+    die "Пътят може да съдържа само латински букви, цифри и . _ - /"
+case "$DIR/" in
+    //|/bin/*|/boot/*|/dev/*|/etc/*|/lib/*|/lib64/*|/proc/*|/sbin/*|/sys/*|/usr/*)
+        die "$DIR е системна директория." ;;
+    /home/*|/root/*|/run/user/*)
+        die "$DIR е недостъпна за услугата (ProtectHome=true)." ;;
+    /tmp/*|/var/tmp/*)
+        die "$DIR е недостъпна за услугата (PrivateTmp=true)." ;;
+    /var/|/var/www/|/srv/|/opt/|/mnt/|/media/)
+        die "Избери поддиректория, не самата $DIR." ;;
+esac
+[[ "$PORT" =~ ^[1-9][0-9]{0,4}$ ]] && (( PORT <= 65535 )) || die "Невалиден порт: $PORT"
+[[ "$BIND" =~ ^[0-9a-fA-F.:]+$ ]] || die "Невалиден адрес: $BIND"
+[[ "$MAX_UPLOAD" =~ ^[1-9][0-9]{0,6}$ ]] || die "Невалиден размер: $MAX_UPLOAD"
+[[ "$UI_LANG" == bg || "$UI_LANG" == en ]] || die "Езикът трябва да е bg или en."
+[[ "$AUTH_USER" != *:* ]] || die "Basic Auth не позволява ':' в потребителското име."
+
+GENERATED=false
+if [[ -z "$AUTH_PASS" ]]; then
+    AUTH_PASS=$(head -c 512 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9' | cut -c1-20)
+    GENERATED=true
+fi
+
+SERVICE=true
+[[ "$SVC" =~ ^[Nn]$ ]] && SERVICE=false
+if ! $SERVICE && (( PORT < 1024 )); then
+    die "Порт под 1024 без systemd услуга не работи за потребител fedya."
+fi
+if $SERVICE && [[ ! -d /run/systemd/system ]]; then
+    die "systemd не работи на тази машина. Стартирай пак и избери 'n'."
+fi
+
+# -------------------- Инсталация --------------------
+if ! id fedya &>/dev/null; then
+    useradd --system --user-group --home-dir /var/lib/fedya \
+        --shell /usr/sbin/nologin fedya
+fi
+
+# Без рекурсивен chown върху съществуващи данни
+if [[ ! -d "$DIR" ]] || [[ -z "$(ls -A -- "$DIR")" ]]; then
+    install -d -o fedya -g fedya -m 750 -- "$DIR"
 else
-    # Fallback: download from GitHub (correct repo)
-    REPO_URL="https://github.com/fedya-dev/fedya-pro.git"
-    echo -e "${YELLOW}📥 Downloading source from GitHub...${NC}"
-
-    if command -v git &>/dev/null; then
-        # Use --depth 1 for faster clone, and GIT_TERMINAL_PROMPT=0 to prevent hanging on auth
-        if ! GIT_TERMINAL_PROMPT=0 git clone --depth 1 "$REPO_URL" src 2>/dev/null; then
-            echo -e "${RED}❌ Failed to clone repository. Please check:${NC}"
-            echo -e "${RED}   - Internet connection${NC}"
-            echo -e "${RED}   - Repository exists: $REPO_URL${NC}"
-            echo -e "${YELLOW}💡 Tip: Clone the repo manually first, then run install.sh from the cloned directory${NC}"
-            exit 1
-        fi
-        cp -r src/cmd src/go.mod .
-    else
-        echo -e "${RED}❌ git is required to download source. Install git or clone the repo first.${NC}"
-        exit 1
-    fi
+    warn "$DIR не е празна. Не променям права. Ако потребител fedya няма достъп:"
+    warn "  sudo chown -R fedya:fedya $DIR"
 fi
+install -d -o fedya -g fedya -m 750 /var/lib/fedya /var/log/fedya
 
-if ! CGO_ENABLED=0 go build -ldflags="-s -w" -o fedya-pro ./cmd/fedya; then
-    echo -e "${RED}❌ Build failed${NC}"
-    exit 1
+install -o root -g root -m 755 "$TMP/fedya-pro" "$BIN"
+
+if [[ -e "$ENV_FILE" ]]; then
+    cp -p -- "$ENV_FILE" "$ENV_FILE.bak"
+    warn "Старата конфигурация е запазена в $ENV_FILE.bak"
 fi
-
-install -m 755 fedya-pro /usr/local/bin/fedya-pro
-chown root:root /usr/local/bin/fedya-pro
-
-# -------------------- Systemd --------------------
-systemctl stop fedya-pro 2>/dev/null || true
+(
+    umask 077
+    {
+        echo "FILE_DIR=$(quote "$DIR")"
+        echo "PORT=$PORT"
+        echo "BIND_ADDR=$BIND"
+        echo "SERVER_NAME=$(quote "$NAME")"
+        echo "UI_LANG=$UI_LANG"
+        echo "AUTH_USER=$(quote "$AUTH_USER")"
+        echo "AUTH_PASS=$(quote "$AUTH_PASS")"
+        echo "MAX_UPLOAD_MB=$MAX_UPLOAD"
+    } >"$ENV_FILE"
+)
+chmod 600 "$ENV_FILE"
 
 if $SERVICE; then
-    # Secure environment file for password
-    cat > /etc/fedya-pro.env << EOF
-FILE_DIR=$DIR
-PORT=$PORT
-SERVER_NAME=$NAME
-LANG=$LANG
-AUTH_USER=$AUTH_USER
-AUTH_PASS=$AUTH_PASS
-MAX_UPLOAD_MB=$MAX_UPLOAD
-EOF
-    chmod 600 /etc/fedya-pro.env
-    chown root:root /etc/fedya-pro.env
-
-    cat > /etc/systemd/system/fedya-pro.service << EOF
+    CAPS=""
+    if (( PORT < 1024 )); then
+        CAPS=$'AmbientCapabilities=CAP_NET_BIND_SERVICE\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE'
+    fi
+    cat >"$UNIT" <<EOF
 [Unit]
-Description=$NAME - Production File Server
+Description=Fedya Pro File Server
 Documentation=https://github.com/fedya-dev/fedya-pro
 After=network-online.target
 Wants=network-online.target
@@ -160,12 +180,13 @@ Wants=network-online.target
 Type=simple
 User=fedya
 Group=fedya
-EnvironmentFile=/etc/fedya-pro.env
-ExecStart=/usr/local/bin/fedya-pro
+EnvironmentFile=$ENV_FILE
+ExecStart=$BIN
 WorkingDirectory=$DIR
 Restart=always
 RestartSec=3
 LimitNOFILE=65535
+$CAPS
 
 # Hardening
 NoNewPrivileges=true
@@ -173,6 +194,7 @@ ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=$DIR /var/lib/fedya /var/log/fedya
 PrivateTmp=true
+PrivateDevices=true
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
@@ -181,47 +203,32 @@ RestrictNamespaces=true
 LockPersonality=true
 MemoryDenyWriteExecute=true
 RestrictRealtime=true
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target
 EOF
-
     systemctl daemon-reload
-    systemctl enable fedya-pro
-    systemctl start fedya-pro
-
-    echo -e "${GREEN}✅ Service is active${NC}"
-    sleep 1
-    systemctl --no-pager -l status fedya-pro || true
+    systemctl enable --quiet fedya-pro
+    systemctl restart fedya-pro
+    sleep 2
+    systemctl is-active --quiet fedya-pro ||
+        die "Услугата не стартира. Виж: journalctl -u fedya-pro -n 50"
+    info "${GREEN}Услугата работи.${NC}"
 else
-    echo -e "\n${YELLOW}📝 Manual start command:${NC}"
-    echo -e "${CYAN}FILE_DIR='$DIR' PORT='$PORT' SERVER_NAME='$NAME' LANG='$LANG' AUTH_USER='$AUTH_USER' AUTH_PASS='$AUTH_PASS' MAX_UPLOAD_MB='$MAX_UPLOAD' /usr/local/bin/fedya-pro${NC}"
+    info "Ръчно стартиране:"
+    echo "  sudo bash -c 'set -a; . $ENV_FILE; exec runuser -u fedya -- $BIN'"
 fi
 
-# -------------------- Done --------------------
-IP=$(hostname -I 2>/dev/null | awk '{print $1}' || echo "YOUR_IP")
-
+IP=$BIND
+if [[ "$BIND" == 0.0.0.0 || "$BIND" == :: ]]; then
+    IP=$(hostname -I 2>/dev/null | awk '{print $1}' || true)
+fi
 echo
-echo -e "${GREEN}🎉 FEDYA PRO v5.0 IS READY!${NC}"
-echo
-echo -e "${CYAN}🌐 Access:${NC}"
-echo -e "   ${YELLOW}http://$IP:$PORT${NC}"
-echo
-echo -e "${MAGENTA}🔐 Login credentials:${NC}"
-echo -e "   Username: ${GREEN}$AUTH_USER${NC}"
-echo -e "   Password: ${GREEN}$AUTH_PASS${NC}"
-echo
-echo -e "${GREEN}✅ Features:${NC}"
-echo -e "   • Basic Auth protection"
-echo -e "   • Runs as non-root (fedya)"
-echo -e "   • Persistent temporary links"
-echo -e "   • File/folder deletion"
-echo -e "   • Drag & Drop upload"
-echo -e "   • Graceful shutdown"
-echo -e "   • Systemd hardening"
-echo -e "   • Health check: /health"
-echo
-echo -e "${YELLOW}💡 Recommendation: put nginx or Caddy in front for HTTPS${NC}"
-echo -e "${BLUE}📚 Docs: https://github.com/fedya-dev/fedya-pro${NC}"
-
-rm -rf "$TMP"
+echo "Адрес:       http://${IP:-IP_НА_СЪРВЪРА}:$PORT"
+echo "Потребител:  $AUTH_USER"
+if $GENERATED; then
+    echo "Парола:      $AUTH_PASS   (записана и в $ENV_FILE)"
+fi
+warn "Basic Auth по HTTP не е криптиран. Сложи Caddy или nginx с HTTPS отпред."

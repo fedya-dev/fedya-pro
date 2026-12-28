@@ -1,3 +1,3 @@
-module github.com/urocibg/fedya-pro
+module github.com/fedya-dev/fedya-pro
 
-go 1.21
+go 1.22
