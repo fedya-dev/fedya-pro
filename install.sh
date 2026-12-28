@@ -1,10 +1,10 @@
 #!/bin/bash
 #
 # Fedya Pro File Server v5.0 — Production Installer
-# https://github.com/urocibg/fedya-pro
+# https://github.com/fedya-dev/fedya-pro
 #
 # Usage:
-#   curl -sSL https://raw.githubusercontent.com/urocibg/fedya-pro/main/install.sh | sudo bash
+#   curl -sSL https://raw.githubusercontent.com/fedya-dev/fedya-pro/main/install.sh | sudo bash
 #   or
 #   sudo ./install.sh
 #
@@ -101,12 +101,22 @@ echo -e "${YELLOW}🔨 Building server...${NC}"
 
 # Prefer local source if available (when running from cloned repo)
 if [ -f "$SCRIPT_DIR/cmd/fedya/main.go" ]; then
+    echo -e "${GREEN}✓ Using local source from: $SCRIPT_DIR${NC}"
     cp -r "$SCRIPT_DIR/cmd" "$SCRIPT_DIR/go.mod" .
 else
-    # Fallback: download from GitHub
+    # Fallback: download from GitHub (correct repo)
+    REPO_URL="https://github.com/fedya-dev/fedya-pro.git"
     echo -e "${YELLOW}📥 Downloading source from GitHub...${NC}"
+
     if command -v git &>/dev/null; then
-        git clone --depth 1 https://github.com/urocibg/fedya-pro.git src
+        # Use --depth 1 for faster clone, and GIT_TERMINAL_PROMPT=0 to prevent hanging on auth
+        if ! GIT_TERMINAL_PROMPT=0 git clone --depth 1 "$REPO_URL" src 2>/dev/null; then
+            echo -e "${RED}❌ Failed to clone repository. Please check:${NC}"
+            echo -e "${RED}   - Internet connection${NC}"
+            echo -e "${RED}   - Repository exists: $REPO_URL${NC}"
+            echo -e "${YELLOW}💡 Tip: Clone the repo manually first, then run install.sh from the cloned directory${NC}"
+            exit 1
+        fi
         cp -r src/cmd src/go.mod .
     else
         echo -e "${RED}❌ git is required to download source. Install git or clone the repo first.${NC}"
@@ -142,7 +152,7 @@ EOF
     cat > /etc/systemd/system/fedya-pro.service << EOF
 [Unit]
 Description=$NAME - Production File Server
-Documentation=https://github.com/urocibg/fedya-pro
+Documentation=https://github.com/fedya-dev/fedya-pro
 After=network-online.target
 Wants=network-online.target
 
@@ -212,6 +222,6 @@ echo -e "   • Systemd hardening"
 echo -e "   • Health check: /health"
 echo
 echo -e "${YELLOW}💡 Recommendation: put nginx or Caddy in front for HTTPS${NC}"
-echo -e "${BLUE}📚 Docs: https://github.com/urocibg/fedya-pro${NC}"
+echo -e "${BLUE}📚 Docs: https://github.com/fedya-dev/fedya-pro${NC}"
 
 rm -rf "$TMP"
