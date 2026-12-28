@@ -116,3 +116,7 @@ systemd/            примерен unit файл
 ## Лиценз
 
 MIT © 2026 Fedya Serafiev
+
+## Автор
+
+Федя Серафиев — https://serafiev.com/
