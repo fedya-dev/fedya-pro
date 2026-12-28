@@ -93,6 +93,8 @@ func kindOf(name string) string {
 		return "image"
 	case ".pdf":
 		return "pdf"
+	case ".docx":
+		return "docx"
 	case ".mp4", ".webm":
 		return "video"
 	case ".mp3", ".ogg", ".wav", ".m4a", ".flac":
@@ -149,11 +151,15 @@ func serveFile(w http.ResponseWriter, r *http.Request, full string, download boo
 type Item struct {
 	Name, Rel, URL, Thumb, Kind, Size, Date, Where string
 	Dir                                            bool
+	Bytes, Unix                                    int64
 }
+
+type Crumb struct{ Name, URL string }
 
 type Page struct {
 	Name, Lang, Path, Up, Zip, Back, Query string
 	T                                      map[string]string
+	Crumbs                                 []Crumb
 	Items                                  []Item
 	Files, Dirs, Images                    int
 	Content, Search, Truncated             bool
@@ -175,12 +181,12 @@ func humanSize(n int64) string {
 }
 
 func newItem(rel string, info fs.FileInfo) Item {
-	it := Item{Name: path.Base(rel), Rel: rel, Dir: info.IsDir(), Date: info.ModTime().Format("02.01.2006 15:04")}
+	it := Item{Name: path.Base(rel), Rel: rel, Dir: info.IsDir(), Date: info.ModTime().Format("02.01.2006 15:04"), Unix: info.ModTime().Unix()}
 	if it.Dir {
 		it.Kind, it.URL = "dir", link("/", rel+"/")
 		return it
 	}
-	it.Kind, it.URL, it.Size = kindOf(rel), link("/", rel), humanSize(info.Size())
+	it.Kind, it.URL, it.Size, it.Bytes = kindOf(rel), link("/", rel), humanSize(info.Size()), info.Size()
 	if it.Kind == "image" {
 		it.Thumb = link("/-/thumb/", rel)
 	}
@@ -194,6 +200,10 @@ func (a *App) page(rel string) Page {
 		p.Up = "/"
 		if d := path.Dir(rel); d != "." {
 			p.Up = link("/", d+"/")
+		}
+		parts := strings.Split(rel, "/")
+		for i, name := range parts {
+			p.Crumbs = append(p.Crumbs, Crumb{name, link("/", strings.Join(parts[:i+1], "/")+"/")})
 		}
 	}
 	return p

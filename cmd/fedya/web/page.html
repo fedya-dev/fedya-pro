@@ -3,13 +3,19 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{.Name}}</title>
+<link rel="icon" type="image/svg+xml" href="/-/static/favicon.svg">
 <link rel="stylesheet" href="/-/static/style.css">
 <script src="/-/static/app.js" defer></script>
 </head>
 <body data-back="{{.Back}}" data-error="{{.T.error}}" data-valid="{{.T.valid}}" data-confirm="{{.T.confirm}}" data-newname="{{.T.newname}}" data-open="{{.T.open}}">
 <main class="box">
   <header><h1><a href="/">{{.Name}}</a></h1></header>
-  <div class="bar"><div>📂 <b>/{{.Path}}</b></div><span>{{if not .Search}}{{.T.files}}: {{.Files}} · {{.T.dirs}}: {{.Dirs}} · {{.T.images}}: {{.Images}}{{end}}</span></div>
+  <div class="bar">
+    <nav>
+      <a class="btn" href="/">🏠 {{.T.home}}</a>
+      {{if .Up}}<a class="btn gray" href="{{.Up}}">⬅ {{.T.back}}</a>{{end}}
+      <span>📂 <a href="/">/</a>{{range .Crumbs}} <a href="{{.URL}}">{{.Name}}</a> /{{end}}</span>
+    </nav><span>{{if not .Search}}{{.T.files}}: {{.Files}} · {{.T.dirs}}: {{.Dirs}} · {{.T.images}}: {{.Images}}{{end}}</span></div>
 
   <form class="bar search" action="/-/search" method="get">
     <input type="hidden" name="dir" value="{{.Path}}">
@@ -26,6 +32,7 @@
     <form id="upform" method="post" action="{{.Back}}" enctype="multipart/form-data">
       <input type="file" name="f" id="fileinput" multiple required>
       <button>📤 {{.T.upload}}</button> <small>{{.T.drop}}</small>
+      <progress id="progress" max="100" value="0" hidden></progress>
     </form>
     <form method="post" action="/-/mkdir">
       <input type="hidden" name="dir" value="{{.Path}}"><input type="hidden" name="back" value="{{.Back}}">
@@ -37,14 +44,13 @@
   {{end}}
 
   <table>
-    <thead><tr><th>{{.T.name}}</th><th class="opt">{{.T.size}}</th><th class="opt">{{.T.date}}</th><th>{{.T.actions}}</th></tr></thead>
+    <thead><tr><th><button type="button" data-sort="name">{{.T.name}}</button></th><th class="opt"><button type="button" data-sort="bytes">{{.T.size}}</button></th><th class="opt"><button type="button" data-sort="unix">{{.T.date}}</button></th><th>{{.T.actions}}</th></tr></thead>
     <tbody>
-    {{if and .Up (not .Search)}}<tr><td colspan="4"><a href="{{.Up}}">⬅ {{.T.back}}</a></td></tr>{{end}}
     {{range .Items}}
-    <tr data-rel="{{.Rel}}" data-name="{{.Name}}" data-url="{{.URL}}" data-kind="{{.Kind}}">
+    <tr data-rel="{{.Rel}}" data-name="{{.Name}}" data-url="{{.URL}}" data-kind="{{.Kind}}" data-bytes="{{.Bytes}}" data-unix="{{.Unix}}">
       <td><div class="name">
         {{if .Thumb}}<img src="{{.Thumb}}" alt="" loading="lazy" data-act="preview">
-        {{else}}<span class="icon">{{if .Dir}}📁{{else if eq .Kind "pdf"}}📕{{else if eq .Kind "audio"}}🎵{{else if eq .Kind "video"}}🎬{{else}}📄{{end}}</span>{{end}}
+        {{else}}<span class="icon">{{if .Dir}}📁{{else if eq .Kind "pdf"}}📕{{else if eq .Kind "docx"}}📘{{else if eq .Kind "audio"}}🎵{{else if eq .Kind "video"}}🎬{{else}}📄{{end}}</span>{{end}}
         <div><a href="{{.URL}}">{{.Name}}</a>{{if .Where}}<small>{{.Where}}</small>{{end}}</div>
       </div></td>
       <td class="opt">{{.Size}}</td>
@@ -63,7 +69,7 @@
     {{end}}
     </tbody>
   </table>
-  <footer>Fedya Pro v5.1</footer>
+  <footer>Fedya Pro v5.2</footer>
 </main>
 
 <dialog id="preview">

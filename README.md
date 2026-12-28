@@ -1,14 +1,18 @@
-# Fedya Pro File Server v5.1
+# Fedya Pro File Server v5.2
 
 Лек файлов сървър на Go в един binary файл, без външни зависимости.
 *A small single-binary file server written in Go. UI in Bulgarian and English.*
+
+![Начален екран на Fedya Pro](docs/screenshot.png)
 
 ## Възможности
 
 - Качване на много файлове и drag & drop; съществуващ файл не се презаписва (`a (1).txt`)
 - Нова папка, преименуване, изтриване
 - **Търсене** по име в текущата папка и подпапките, по избор и в съдържанието на текстови файлове
-- **Преглед** на PDF, снимки, текст, аудио и видео
+- **Преглед** на PDF, DOCX, снимки, текст, аудио и видео
+- Бутон „Начало“, кликаем път, сортиране по име, размер и дата
+- Лента за прогрес при качване
 - Временни линкове: 1 час, 24 часа, 7 дни, еднократни
 - Сваляне на папка като ZIP, миниатюри за JPEG, PNG и GIF
 - Basic Auth, защита от path traversal, symlink escape и CSRF, systemd hardening
@@ -25,7 +29,15 @@ cd fedya-pro
 sudo bash install.sh
 ```
 
-Повторно пускане обновява binary файла и настройките. Старата конфигурация остава в `/etc/fedya-pro.env.bak`.
+### Обновяване
+
+```bash
+git pull
+sudo bash install.sh --update
+```
+
+`--update` подменя само binary файла и рестартира услугата. Без него инсталаторът пита отново
+за настройките, а старата конфигурация остава в `/etc/fedya-pro.env.bak`.
 
 ## Настройки
 
@@ -75,6 +87,8 @@ location / {
 ## Ограничения
 
 - Един потребител.
+- DOCX прегледът е опростен: без точно оформление, номерация, цветове, колонтитули и бележки под линия.
+  Списъците се показват с точки. Старият формат `.doc` не се поддържа.
 - Временният линк дава достъп **без парола** на всеки, който го има.
 - Търсенето в съдържание е само в текстови файлове до 2 MB (не в PDF и Office документи).
   Дава най-много 500 резултата и спира след 15 секунди.
@@ -90,9 +104,10 @@ AUTH_PASS='силна-парола' FILE_DIR=./data STATE_DIR=./state ./fedya-pr
 ```
 
 ```
-cmd/fedya/          main.go, files.go, search.go, links.go, texts.go, main_test.go
+cmd/fedya/          main.go, files.go, docx.go, search.go, links.go, texts.go, main_test.go
 cmd/fedya/web/      HTML, CSS, JavaScript (вграждат се в binary файла)
 install.sh          инсталатор
+docs/               скрийншот
 systemd/            примерен unit файл
 ```
 

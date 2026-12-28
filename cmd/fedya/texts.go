@@ -2,7 +2,7 @@ package main
 
 var texts = map[string]map[string]string{
 	"bg": {
-		"files": "Файлове", "dirs": "Папки", "images": "Снимки", "path": "Път", "upload": "Качи",
+		"home": "Начало", "files": "Файлове", "dirs": "Папки", "images": "Снимки", "path": "Път", "upload": "Качи",
 		"drop": "или плъзни файлове тук", "newdir": "Нова папка", "create": "Създай", "name": "Име",
 		"size": "Размер", "date": "Дата", "actions": "Действия", "back": "Назад", "search": "Търси",
 		"searchph": "Търсене тук и в подпапките…", "content": "и в съдържанието на текстови файлове",
@@ -14,7 +14,7 @@ var texts = map[string]map[string]string{
 		"oncetext": "Този линк работи само веднъж.",
 	},
 	"en": {
-		"files": "Files", "dirs": "Folders", "images": "Images", "path": "Path", "upload": "Upload",
+		"home": "Home", "files": "Files", "dirs": "Folders", "images": "Images", "path": "Path", "upload": "Upload",
 		"drop": "or drag & drop files here", "newdir": "New folder", "create": "Create", "name": "Name",
 		"size": "Size", "date": "Date", "actions": "Actions", "back": "Back", "search": "Search",
 		"searchph": "Search here and in subfolders…", "content": "also inside text files",

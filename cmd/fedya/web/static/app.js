@@ -20,10 +20,11 @@ function post(action, fields) {
 
 async function preview(row) {
   const { url, kind, name } = row.dataset;
-  const tags = { image: 'img', pdf: 'iframe', video: 'video', audio: 'audio', text: 'pre' };
+  const tags = { image: 'img', pdf: 'iframe', docx: 'iframe', video: 'video', audio: 'audio', text: 'pre' };
   const el = document.createElement(tags[kind]);
   $('ptitle').textContent = name;
-  $('popen').href = url;
+  const view = kind === 'docx' ? '/-/docx' + url : url;
+  $('popen').href = view;
   $('pbody').replaceChildren(el);
   $('preview').showModal();
   if (kind === 'text') {
@@ -37,7 +38,7 @@ async function preview(row) {
     return;
   }
   if (kind === 'video' || kind === 'audio') el.controls = true;
-  el.src = url;
+  el.src = view;
 }
 
 $('preview').addEventListener('close', () => $('pbody').replaceChildren());
@@ -91,8 +92,48 @@ $('linkcopy').addEventListener('click', () => {
   else document.execCommand('copy');
 });
 
+// Сортиране; папките винаги остават най-отгоре.
+let sortKey = 'name';
+let sortDir = 1;
+for (const th of document.querySelectorAll('[data-sort]')) {
+  th.addEventListener('click', () => {
+    const key = th.dataset.sort;
+    sortDir = key === sortKey ? -sortDir : 1;
+    sortKey = key;
+    const rows = [...document.querySelectorAll('tr[data-rel]')];
+    rows.sort((a, b) =>
+      (b.dataset.kind === 'dir') - (a.dataset.kind === 'dir') ||
+      sortDir * (key === 'name'
+        ? a.dataset.name.localeCompare(b.dataset.name, undefined, { numeric: true })
+        : a.dataset[key] - b.dataset[key]));
+    for (const row of rows) row.parentElement.append(row);
+  });
+}
+
 const upform = $('upform');
 if (upform) {
+  upform.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const bar = $('progress');
+    const button = upform.querySelector('button');
+    const xhr = new XMLHttpRequest();
+    const done = (message) => {
+      bar.hidden = true;
+      button.disabled = false;
+      if (message) alert(cfg.error + ': ' + message);
+      else location.reload();
+    };
+    xhr.upload.addEventListener('progress', (e) => {
+      if (e.lengthComputable) bar.value = (100 * e.loaded) / e.total;
+    });
+    xhr.addEventListener('load', () => done(xhr.status < 400 ? '' : xhr.status + ' ' + xhr.responseText.trim()));
+    xhr.addEventListener('error', () => done('network'));
+    bar.value = 0;
+    bar.hidden = false;
+    button.disabled = true;
+    xhr.open('POST', upform.action);
+    xhr.send(new FormData(upform));
+  });
   for (const type of ['dragover', 'drop']) {
     document.addEventListener(type, (ev) => {
       ev.preventDefault();

@@ -75,6 +75,7 @@ func (a *App) routes() http.Handler {
 	// С парола
 	mux.HandleFunc("GET /{path...}", a.auth(a.browse))
 	mux.HandleFunc("POST /{path...}", a.auth(a.upload))
+	mux.HandleFunc("GET /-/docx/{path...}", a.auth(a.docx))
 	mux.HandleFunc("GET /-/search", a.auth(a.search))
 	mux.HandleFunc("GET /-/zip/{path...}", a.auth(a.zip))
 	mux.HandleFunc("GET /-/thumb/{path...}", a.auth(a.thumb))

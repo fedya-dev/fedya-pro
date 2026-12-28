@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 #
-# Fedya Pro File Server v5.1 — installer
+# Fedya Pro File Server v5.2 — installer
 # https://github.com/fedya-dev/fedya-pro
 #
 # Usage:
 #   sudo ./install.sh
+#   sudo ./install.sh --update    # само нов binary, настройките остават
 #   curl -fsSL https://raw.githubusercontent.com/fedya-dev/fedya-pro/main/install.sh | sudo bash
 #
 
@@ -42,8 +43,19 @@ quote() {
     printf '"%s"' "$s"
 }
 
+UPDATE=false
+case "${1:-}" in
+    "") ;;
+    --update) UPDATE=true ;;
+    *) die "Непознат параметър: $1" ;;
+esac
+
 [[ $EUID -eq 0 ]] || die "Стартирай с sudo."
-{ : </dev/tty; } 2>/dev/null || die "Няма интерактивен терминал."
+if $UPDATE; then
+    [[ -f "$ENV_FILE" && -f "$UNIT" ]] || die "Няма предишна инсталация като услуга. Пусни без --update."
+else
+    { : </dev/tty; } 2>/dev/null || die "Няма интерактивен терминал."
+fi
 
 # -------------------- Зависимости и изходен код --------------------
 # Всичко, което може да се провали, е преди промените по системата.
@@ -81,6 +93,16 @@ fi
 info "Компилирам..."
 ( cd -- "$SRC" && CGO_ENABLED=0 go build -buildvcs=false -trimpath \
     -ldflags="-s -w" -o "$TMP/fedya-pro" ./cmd/fedya ) || die "Компилацията се провали."
+
+if $UPDATE; then
+    install -o root -g root -m 755 "$TMP/fedya-pro" "$BIN"
+    systemctl restart fedya-pro
+    sleep 2
+    systemctl is-active --quiet fedya-pro ||
+        die "Услугата не стартира. Виж: journalctl -u fedya-pro -n 50"
+    info "${GREEN}Обновено. Настройките не са променяни.${NC}"
+    exit 0
+fi
 
 # -------------------- Настройки --------------------
 ask DIR         "Директория за файлове" /var/www/files
