@@ -18,6 +18,8 @@
 - Basic Auth, защита от path traversal, symlink escape и CSRF, systemd hardening
 - `GET /health` връща `OK`
 
+![Екран на Fedya Pro, scripts](docs/screenshot2.png)
+
 ## Инсталация (Ubuntu / Debian със systemd)
 
 Нужни са Go 1.22+ и git. Ако Go липсва, инсталаторът опитва `apt-get install golang-go`.
